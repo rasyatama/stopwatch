@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ChronoKit — Stopwatch & Timer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Mulish:wght@400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f0f2f5;
+      --surface: #ffffff;
+      --border: #e2e5ea;
+      --text: #1a1d24;
+      --muted: #8a8fa8;
+      --cyan: #00d4ff;
+      --cyan-dark: #0099cc;
+      --orange: #ff6b35;
+      --green: #00c96e;
+      --red: #ff4757;
+      --shadow: 0 8px 32px rgba(0,0,0,0.08);
+      --shadow-lg: 0 20px 60px rgba(0,0,0,0.12);
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Mulish', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 70% 50% at 10% 10%, rgba(0,212,255,0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 40% at 90% 90%, rgba(255,107,53,0.07) 0%, transparent 60%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 480px;
+    }
+
+    /* Header */
+    .app-header {
+      text-align: center;
+      margin-bottom: 28px;
+      animation: fadeDown 0.5s ease both;
+    }
+
+    .app-title {
+      font-family: 'Orbitron', monospace;
+      font-size: 1.6rem;
+      font-weight: 900;
+      letter-spacing: 3px;
+      color: var(--text);
+    }
+
+    .app-title span { color: var(--cyan-dark); }
+    .app-sub { color: var(--muted); font-size: 0.82rem; margin-top: 4px; letter-spacing: 1px; text-transform: uppercase; }
+
+    /* Tab Switcher */
+    .tabs {
+      display: flex;
+      background: var(--surface);
+      border-radius: 16px;
+      padding: 6px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+      animation: fadeUp 0.5s 0.1s ease both;
+    }
+
+    .tab {
+      flex: 1;
+      padding: 12px;
+      border: none;
+      background: transparent;
+      border-radius: 12px;
+      font-family: 'Mulish', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.25s;
+    }
+
+    .tab.active {
+      background: var(--text);
+      color: white;
+      box-shadow: 0 4px 16px rgba(26,29,36,0.2);
+    }
+
+    /* Main Card */
+    .card {
+      background: var(--surface);
+      border-radius: 24px;
+      padding: 36px 32px 28px;
+      box-shadow: var(--shadow-lg);
+      animation: fadeUp 0.5s 0.15s ease both;
+    }
+
+    /* Clock Display */
+    .clock-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 32px;
+    }
+
+    /* SVG Ring */
+    .ring-svg {
+      position: absolute;
+      width: 260px;
+      height: 260px;
+    }
+
+    .ring-track { fill: none; stroke: var(--border); stroke-width: 6; }
+    .ring-progress {
+      fill: none;
+      stroke-width: 6;
+      stroke-linecap: round;
+      stroke-dasharray: 754;
+      stroke-dashoffset: 754;
+      transform-origin: center;
+      transform: rotate(-90deg);
+      transition: stroke-dashoffset 0.1s linear, stroke 0.3s;
+    }
+
+    .clock-inner {
+      width: 220px;
+      height: 220px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .time-display {
+      font-family: 'Orbitron', monospace;
+      font-size: 2.6rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      line-height: 1;
+      color: var(--text);
+    }
+
+    .ms-display {
+      font-family: 'Orbitron', monospace;
+      font-size: 1.1rem;
+      font-weight: 500;
+      color: var(--muted);
+      margin-top: 6px;
+      letter-spacing: 2px;
+    }
+
+    .status-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      color: var(--muted);
+      margin-top: 10px;
+    }
+
+    /* Timer Input */
+    .timer-input-wrap {
+      display: none;
+      gap: 8px;
+      justify-content: center;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    .timer-input-wrap.show { display: flex; }
+
+    .time-field {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .time-field label { font-size: 0.72rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
+
+    .time-field input {
+      width: 72px;
+      padding: 10px 8px;
+      text-align: center;
+      font-family: 'Orbitron', monospace;
+      font-size: 1.3rem;
+      font-weight: 700;
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg);
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .time-field input:focus { border-color: var(--cyan-dark); }
+    .time-sep { font-family: 'Orbitron', monospace; font-size: 1.5rem; font-weight: 700; color: var(--muted); margin-top: 18px; }
+
+    /* Buttons */
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 16px 12px;
+      border: none;
+      border-radius: 16px;
+      font-family: 'Mulish', sans-serif;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s;
+      letter-spacing: 0.3px;
+    }
+
+    .btn:active { transform: scale(0.97); }
+
+    .btn-primary {
+      background: var(--text);
+      color: white;
+      box-shadow: 0 6px 20px rgba(26,29,36,0.2);
+    }
+
+    .btn-primary:hover { box-shadow: 0 8px 28px rgba(26,29,36,0.28); transform: translateY(-1px); }
+    .btn-primary.running { background: var(--red); box-shadow: 0 6px 20px rgba(255,71,87,0.3); }
+    .btn-primary.running:hover { box-shadow: 0 8px 28px rgba(255,71,87,0.4); }
+
+    .btn-secondary {
+      background: var(--bg);
+      color: var(--text);
+      border: 2px solid var(--border);
+    }
+
+    .btn-secondary:hover { border-color: var(--muted); }
+
+    .btn-lap {
+      background: linear-gradient(135deg, var(--cyan), var(--cyan-dark));
+      color: white;
+      box-shadow: 0 6px 20px rgba(0,153,204,0.25);
+    }
+
+    .btn-lap:hover { box-shadow: 0 8px 28px rgba(0,153,204,0.38); transform: translateY(-1px); }
+    .btn-lap:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    /* Lap List */
+    .lap-section { display: none; }
+    .lap-section.show { display: block; }
+
+    .lap-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .lap-title { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+    .lap-count { font-size: 0.8rem; font-weight: 600; color: var(--cyan-dark); }
+
+    .lap-list {
+      max-height: 180px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+
+    .lap-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: var(--bg);
+      border-radius: 10px;
+      font-size: 0.88rem;
+      animation: slideIn 0.25s ease;
+    }
+
+    .lap-num { font-weight: 700; color: var(--muted); }
+    .lap-time { font-family: 'Orbitron', monospace; font-weight: 500; font-size: 0.85rem; }
+    .lap-diff { font-size: 0.78rem; color: var(--muted); }
+    .lap-item.best .lap-time { color: var(--green); }
+    .lap-item.worst .lap-time { color: var(--red); }
+
+    /* Timer done animation */
+    @keyframes pulse-ring {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+
+    .done-pulse { animation: pulse-ring 0.6s ease 4; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes fadeDown {
+      from { opacity: 0; transform: translateY(-16px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(-10px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+  </style>
+</head>
+<body>
+
+<div class="app">
+  <div class="app-header">
+    <div class="app-title">CHRONO<span>KIT</span></div>
+    <div class="app-sub">Stopwatch & Timer Digital</div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('stopwatch')">⏱ Stopwatch</button>
+    <button class="tab" onclick="switchTab('timer')">⏳ Timer</button>
+  </div>
+
+  <!-- Card -->
+  <div class="card">
+
+    <!-- Timer Input (hanya muncul di mode timer) -->
+    <div class="timer-input-wrap" id="timer-input">
+      <div class="time-field">
+        <label>Jam</label>
+        <input type="number" id="t-hours" min="0" max="23" value="0" placeholder="00"/>
+      </div>
+      <div class="time-sep">:</div>
+      <div class="time-field">
+        <label>Menit</label>
+        <input type="number" id="t-minutes" min="0" max="59" value="5" placeholder="00"/>
+      </div>
+      <div class="time-sep">:</div>
+      <div class="time-field">
+        <label>Detik</label>
+        <input type="number" id="t-seconds" min="0" max="59" value="0" placeholder="00"/>
+      </div>
+    </div>
+
+    <!-- Clock -->
+    <div class="clock-wrap">
+      <svg class="ring-svg" viewBox="0 0 260 260">
+        <circle class="ring-track" cx="130" cy="130" r="120"/>
+        <circle class="ring-progress" id="ring-progress" cx="130" cy="130" r="120" stroke="#00d4ff"/>
+      </svg>
+      <div class="clock-inner">
+        <div class="time-display" id="time-display">00:00</div>
+        <div class="ms-display" id="ms-display">.00</div>
+        <div class="status-label" id="status-label">Siap</div>
+      </div>
+    </div>
+
+    <!-- Buttons Stopwatch -->
+    <div class="btn-row" id="sw-buttons">
+      <button class="btn btn-secondary" id="sw-reset" onclick="swReset()">Reset</button>
+      <button class="btn btn-primary" id="sw-start" onclick="swToggle()">▶ Mulai</button>
+      <button class="btn btn-lap" id="sw-lap" onclick="swLap()" disabled>Lap</button>
+    </div>
+
+    <!-- Buttons Timer -->
+    <div class="btn-row" id="tm-buttons" style="display:none">
+      <button class="btn btn-secondary" id="tm-reset" onclick="tmReset()">Reset</button>
+      <button class="btn btn-primary" id="tm-start" onclick="tmToggle()">▶ Mulai</button>
+    </div>
+
+    <!-- Lap List -->
+    <div class="lap-section" id="lap-section">
+      <div class="lap-header">
+        <div class="lap-title">📋 Catatan Lap</div>
+        <div class="lap-count" id="lap-count">0 lap</div>
+      </div>
+      <div class="lap-list" id="lap-list"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ===== STATE =====
+let mode = 'stopwatch';
+let swRunning = false, swElapsed = 0, swStart = 0, swInterval = null;
+let lapTimes = [], lastLap = 0;
+
+let tmRunning = false, tmRemaining = 0, tmTotal = 0, tmStart = 0, tmInterval = null;
+
+// ===== TAB SWITCH =====
+function switchTab(m) {
+  mode = m;
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    t.classList.toggle('active', (i === 0 && m === 'stopwatch') || (i === 1 && m === 'timer'));
+  });
+
+  swReset(); tmReset();
+
+  document.getElementById('sw-buttons').style.display = m === 'stopwatch' ? 'flex' : 'none';
+  document.getElementById('tm-buttons').style.display = m === 'timer' ? 'flex' : 'none';
+  document.getElementById('timer-input').classList.toggle('show', m === 'timer');
+  document.getElementById('lap-section').classList.remove('show');
+  updateRing(0, 1);
+}
+
+// ===== STOPWATCH =====
+function swToggle() {
+  if (!swRunning) {
+    swRunning = true;
+    swStart = Date.now() - swElapsed;
+    swInterval = setInterval(swTick, 30);
+    document.getElementById('sw-start').textContent = '⏸ Jeda';
+    document.getElementById('sw-start').classList.add('running');
+    document.getElementById('sw-lap').disabled = false;
+    document.getElementById('status-label').textContent = 'Berjalan';
+  } else {
+    swRunning = false;
+    clearInterval(swInterval);
+    swElapsed = Date.now() - swStart;
+    document.getElementById('sw-start').textContent = '▶ Lanjut';
+    document.getElementById('sw-start').classList.remove('running');
+    document.getElementById('status-label').textContent = 'Dijeda';
+  }
+}
+
+function swTick() {
+  swElapsed = Date.now() - swStart;
+  renderSW(swElapsed);
+  const maxShow = 60 * 60 * 1000;
+  updateRing(Math.min(swElapsed % maxShow, maxShow), maxShow);
+}
+
+function swReset() {
+  swRunning = false;
+  clearInterval(swInterval);
+  swElapsed = 0; lastLap = 0; lapTimes = [];
+  document.getElementById('sw-start').textContent = '▶ Mulai';
+  document.getElementById('sw-start').classList.remove('running');
+  document.getElementById('sw-lap').disabled = true;
+  document.getElementById('status-label').textContent = 'Siap';
+  document.getElementById('time-display').textContent = '00:00';
+  document.getElementById('ms-display').textContent = '.00';
+  document.getElementById('lap-list').innerHTML = '';
+  document.getElementById('lap-count').textContent = '0 lap';
+  document.getElementById('lap-section').classList.remove('show');
+  updateRing(0, 1);
+}
+
+function swLap() {
+  if (!swRunning) return;
+  const now = swElapsed;
+  const diff = now - lastLap;
+  lapTimes.push({ total: now, diff });
+  lastLap = now;
+  renderLaps();
+  document.getElementById('lap-section').classList.add('show');
+}
+
+function renderSW(ms) {
+  const m = Math.floor(ms / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  const cs = Math.floor((ms % 1000) / 10);
+  document.getElementById('time-display').textContent =
+    String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+  document.getElementById('ms-display').textContent = '.' + String(cs).padStart(2,'0');
+}
+
+function renderLaps() {
+  const list = document.getElementById('lap-list');
+  list.innerHTML = '';
+  document.getElementById('lap-count').textContent = lapTimes.length + ' lap';
+
+  const diffs = lapTimes.map(l => l.diff);
+  const minD = Math.min(...diffs), maxD = Math.max(...diffs);
+
+  [...lapTimes].reverse().forEach((lap, ri) => {
+    const i = lapTimes.length - ri;
+    const div = document.createElement('div');
+    div.className = 'lap-item' +
+      (lapTimes.length > 1 && lap.diff === minD ? ' best' : '') +
+      (lapTimes.length > 1 && lap.diff === maxD ? ' worst' : '');
+    div.innerHTML = `
+      <span class="lap-num">Lap ${i}</span>
+      <span class="lap-time">${fmtMs(lap.diff)}</span>
+      <span class="lap-diff">${fmtMs(lap.total)}</span>
+    `;
+    list.appendChild(div);
+  });
+}
+
+// ===== TIMER =====
+function tmToggle() {
+  if (!tmRunning) {
+    if (tmRemaining === 0) {
+      const h = parseInt(document.getElementById('t-hours').value) || 0;
+      const m = parseInt(document.getElementById('t-minutes').value) || 0;
+      const s = parseInt(document.getElementById('t-seconds').value) || 0;
+      tmTotal = (h * 3600 + m * 60 + s) * 1000;
+      if (tmTotal === 0) return;
+      tmRemaining = tmTotal;
+    }
+    tmRunning = true;
+    tmStart = Date.now();
+    tmInterval = setInterval(tmTick, 50);
+    document.getElementById('tm-start').textContent = '⏸ Jeda';
+    document.getElementById('tm-start').classList.add('running');
+    document.getElementById('status-label').textContent = 'Berjalan';
+    document.getElementById('timer-input').classList.remove('show');
+  } else {
+    tmRunning = false;
+    tmRemaining -= Date.now() - tmStart;
+    clearInterval(tmInterval);
+    document.getElementById('tm-start').textContent = '▶ Lanjut';
+    document.getElementById('tm-start').classList.remove('running');
+    document.getElementById('status-label').textContent = 'Dijeda';
+  }
+}
+
+function tmTick() {
+  const elapsed = Date.now() - tmStart;
+  const left = tmRemaining - elapsed;
+  if (left <= 0) {
+    clearInterval(tmInterval);
+    tmRunning = false;
+    tmRemaining = 0;
+    renderTM(0);
+    updateRing(0, tmTotal);
+    document.getElementById('status-label').textContent = '✅ Selesai!';
+    document.getElementById('tm-start').textContent = '▶ Mulai';
+    document.getElementById('tm-start').classList.remove('running');
+    document.querySelector('.clock-inner').classList.add('done-pulse');
+    setTimeout(() => document.querySelector('.clock-inner').classList.remove('done-pulse'), 3000);
+    return;
+  }
+  renderTM(left);
+  updateRing(left, tmTotal);
+}
+
+function tmReset() {
+  tmRunning = false;
+  clearInterval(tmInterval);
+  tmRemaining = 0; tmTotal = 0;
+  document.getElementById('tm-start').textContent = '▶ Mulai';
+  document.getElementById('tm-start').classList.remove('running');
+  document.getElementById('status-label').textContent = 'Siap';
+  document.getElementById('time-display').textContent = '00:00';
+  document.getElementById('ms-display').textContent = '.00';
+  document.getElementById('timer-input').classList.add('show');
+  updateRing(0, 1);
+}
+
+function renderTM(ms) {
+  const h = Math.floor(ms / 3600000);
+  const m = Math.floor((ms % 3600000) / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  if (h > 0) {
+    document.getElementById('time-display').textContent =
+      String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0');
+    document.getElementById('ms-display').textContent = ':' + String(s).padStart(2,'0');
+  } else {
+    document.getElementById('time-display').textContent =
+      String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+    document.getElementById('ms-display').textContent = '.' + String(Math.floor((ms % 1000)/10)).padStart(2,'0');
+  }
+}
+
+// ===== RING =====
+function updateRing(value, total) {
+  const ring = document.getElementById('ring-progress');
+  const circumference = 754;
+  const pct = total > 0 ? value / total : 0;
+  const offset = circumference * (1 - pct);
+  ring.style.strokeDashoffset = offset;
+
+  if (mode === 'timer') {
+    ring.style.stroke = pct > 0.5 ? '#00d4ff' : pct > 0.25 ? '#ff6b35' : '#ff4757';
+  } else {
+    ring.style.stroke = '#00d4ff';
+  }
+}
+
+// ===== UTIL =====
+function fmtMs(ms) {
+  const m = Math.floor(ms / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  const cs = Math.floor((ms % 1000) / 10);
+  return String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0') + '.' + String(cs).padStart(2,'0');
+}
+</script>
+</body>
+</html>
